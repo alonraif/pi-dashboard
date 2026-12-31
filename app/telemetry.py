@@ -9,6 +9,10 @@ CG = "/sys/fs/cgroup"
 DATA = "/var/lib/pi-dashboard/data"
 
 
+class Busy(Exception):
+    """The Pi did not give the data in time, for example because of a slow memory card. This says nothing about the tool."""
+
+
 def read(path, default=""):
     try:
         with open(path) as f: return f.read()
@@ -45,15 +49,25 @@ def service(name):
 class DockerConnection(http.client.HTTPConnection):
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(5); self.sock.connect("/run/docker.sock")
+        self.sock.settimeout(3); self.sock.connect("/run/docker.sock")
+
+
+DOCKER_LATE = 0      # After a request without an answer, do not ask again before this time.
 
 
 def docker(path):
+    """The answer of Docker, or None if Docker does not have this object."""
+    global DOCKER_LATE
+    if time.monotonic() < DOCKER_LATE: raise Busy("Docker did not answer a moment ago")
     c = DockerConnection("localhost")
     try:
         c.request("GET", path); r = c.getresponse(); body = r.read()
+        if r.status not in (200, 404): raise Busy("Docker gave the status %d" % r.status)
         return json.loads(body) if r.status == 200 else None
-    except (OSError, ValueError, http.client.HTTPException): return None
+    except (FileNotFoundError, ConnectionRefusedError): return None      # Docker is stopped.
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        DOCKER_LATE = time.monotonic() + 3
+        raise Busy("Docker: %s" % type(e).__name__)
     finally: c.close()
 
 
@@ -74,13 +88,18 @@ def container(name):
 
 
 def rows(path, sql, args=()):
-    """Read from the SQLite database of a tool."""
+    """Read from the SQLite database of a tool. The result is None if the tool did not create the table yet."""
     if not os.path.exists(path): return None
     try:
-        db = sqlite3.connect("file:%s?mode=ro" % path.replace("%", "%25").replace("?", "%3f"), uri=True, timeout=3)
+        db = sqlite3.connect("file:%s?mode=ro" % path.replace("%", "%25").replace("?", "%3f"), uri=True, timeout=1)
         try: return db.execute(sql, args).fetchall()
         finally: db.close()
-    except sqlite3.Error: return None
+    except sqlite3.Error as e:      # On a slow memory card, the tool can lock its database for some seconds.
+        if "no such" in str(e): return None
+        raise Busy("SQLite: %s" % e)
+
+
+def no_data(c): return ["warn", "Starting" if c.get("up", 0) < 900 else "Data not available"]
 
 
 def when(s):
@@ -237,7 +256,7 @@ def kuma():
     users = rows(path, "select count(*) from user")
     c["checks"] = sorted(checks, key=lambda x: x["status"] != "down")[:12]
     c["counts"] = {"up": sum(x["status"] == "up" for x in checks), "down": len(down), "all": len(checks)}
-    c["state"] = ["warn", "Data not available"] if r is None else ["warn", "Open it and create the user"] if users == [(0,)] else \
+    c["state"] = no_data(c) if r is None else ["warn", "Open it and create the user"] if users == [(0,)] else \
         ["bad", "1 check is down" if len(down) == 1 else "%d checks are down" % len(down)] if down \
         else ["good", "All checks are up"] if checks else ["good", "Running, no checks"]
     return c
@@ -253,7 +272,7 @@ def speedtest():
     # The database has bytes for each second. The page shows megabits for each second.
     c["results"] = [[when(t), round(d * 8 / 1e6, 1), round(u * 8 / 1e6, 1), p and round(p, 1)] for t, _, p, d, u in reversed(done)]
     last = r[0][1] if r else None
-    c["state"] = ["warn", "Data not available"] if r is None else ["good", "Waiting for the first test"] if not r else \
+    c["state"] = no_data(c) if r is None else ["good", "Waiting for the first test"] if not r else \
         ["bad", "The last test failed"] if last == "failed" else ["good", "Running"] if last in ("completed", "skipped") else ["good", "Test is running"]
     return c
 
@@ -271,7 +290,7 @@ def netalertx():
         c["devices"] = [{"name": str(n or "")[:60], "vendor": str(v or "")[:60], "ip": str(ip or "")[:45], "online": bool(o), "new": bool(w)}
                         for n, v, ip, _, o, w in r[:8]]
     c["scan"] = not off
-    c["state"] = ["warn", "Data not available"] if r is None else ["warn", "Scans are off"] if off else ["good", "Scanning"]
+    c["state"] = no_data(c) if r is None else ["warn", "Scans are off"] if off else ["good", "Scanning"]
     return c
 
 

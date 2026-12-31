@@ -13,7 +13,7 @@ run() {
     --cap-add NET_BIND_SERVICE --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
     --tmpfs /tmp:mode=1700,uid=0,gid=0,rw,noexec,nosuid,nodev -v $DATA/netalertx:/data \
     -v /etc/localtime:/etc/localtime:ro --memory 512m --pids-limit 512 $IMAGE
-  wait_http http://127.0.0.1:20211/index.php 240 || container_failed $NAME "NetAlertX does not start."
+  wait_http http://127.0.0.1:20211/index.php 600 || container_failed $NAME "NetAlertX does not start."
 }
 
 settings() {

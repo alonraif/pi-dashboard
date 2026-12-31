@@ -9,7 +9,7 @@ run() {
   step "Start Uptime Kuma"
   install -d -m 0700 $DATA/kuma
   start_container $NAME -p 3001:3001 -v $DATA/kuma:/app/data -e UPTIME_KUMA_DB_TYPE=sqlite --memory 320m $IMAGE
-  wait_http http://127.0.0.1:3001/ 240 || container_failed $NAME "Uptime Kuma does not start."
+  wait_http http://127.0.0.1:3001/ 600 || container_failed $NAME "Uptime Kuma does not start."
 }
 
 case $1 in
@@ -22,6 +22,6 @@ case $1 in
     step "Set the new password"
     docker exec -i -e V_PASSWORD $NAME node - < "$APP/tools/kuma-password.js" || fail "The password was not changed."
     docker restart $NAME >/dev/null
-    wait_http http://127.0.0.1:3001/ 240 || container_failed $NAME "Uptime Kuma does not start." ;;
+    wait_http http://127.0.0.1:3001/ 600 || container_failed $NAME "Uptime Kuma does not start." ;;
   update) need_docker; run ;;
 esac

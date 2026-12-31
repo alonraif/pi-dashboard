@@ -96,7 +96,9 @@ class Job:
         with self.lock:
             if self.running(): raise ValueError("Another task is running. Wait until it is complete.")
             meta = META.get(tool); saved = meta["values"]
-            if action not in actions(tool, telemetry.READERS[tool](), meta): raise ValueError("This action is not possible now. Load the page again.")
+            try: data = telemetry.READERS[tool]()
+            except telemetry.Busy: raise ValueError("The Pi is busy now. Try again in one minute.")
+            if action not in actions(tool, data, meta): raise ValueError("This action is not possible now. Load the page again.")
             clean = catalog.validate(tool, action, values, saved)
             if action == "update": clean = dict(saved)
             if action == "install" and not meta.get("incomplete"):
@@ -113,7 +115,7 @@ class Job:
             meta["values"] = {k: v for k, v in clean.items() if k not in secret}
             if action == "install": meta["incomplete"] = True
             META.put(tool, meta)
-            self.last = {"tool": tool, "action": action, "state": "running", "steps": [], "log": [], "error": None, "started": int(time.time()), "ended": None}
+            self.last = {"tool": tool, "action": action, "state": "running", "steps": [], "log": [], "error": None, "started": int(time.time()), "step_at": int(time.time()), "ended": None}
             write_atomic(BUSY, tool); self.save()
             threading.Thread(target=self.run, args=(tool, action, clean, list(secret.values())), daemon=True).start()
 
@@ -128,7 +130,7 @@ class Job:
             for line in self.proc.stdout:
                 line = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f]", "", line).rstrip()[:500]
                 for s in secret: line = line.replace(s, "[hidden]")
-                if line.startswith("@@step "): job["steps"].append(line[7:]); line = "== " + line[7:]
+                if line.startswith("@@step "): job["steps"].append(line[7:]); job["step_at"] = int(time.time()); line = "== " + line[7:]
                 elif line.startswith("@@error "): error = line[8:]; continue
                 if line: job["log"] = job["log"][-299:] + [line]
             code = self.proc.wait(); timer.cancel()
@@ -167,9 +169,23 @@ class History:
 JOB = HISTORY = None
 SNAP = {"at": 0, "data": None}
 SNAP_LOCK = threading.Lock()
+GOOD = {}      # The last good data of each tool, with its time.
+KEEP = 900     # Use this data for a maximum of 15 minutes.
 
 
 def default_subnets(): return ",".join(n for n in firewall.connected() if ":" not in n and int(n.split("/")[1]) >= 16)[:200]
+
+
+def read_tool(tid):
+    """The data of a tool. If the Pi is too slow to give it, use the last good data and say how old it is."""
+    try: d = telemetry.READERS[tid]()
+    except Exception as e:
+        if not isinstance(e, telemetry.Busy): print("telemetry", tid, type(e).__name__, e, file=sys.stderr)
+        at, d = GOOD.get(tid, (0, None))
+        if time.monotonic() - at < KEEP and at: return {**d, "age": int(time.monotonic() - at)} if d else d
+        return {"running": False, "state": ["warn", "Data not available" if at else "Reading the data"]}
+    GOOD[tid] = (time.monotonic(), d)
+    return d
 
 
 def snapshot():
@@ -178,9 +194,7 @@ def snapshot():
         if SNAP["data"] and time.monotonic() - SNAP["at"] < 4: return SNAP["data"]
         tools = {}
         for tid in catalog.TOOLS:
-            try: d = telemetry.READERS[tid]()
-            except Exception as e:
-                print("telemetry", tid, type(e).__name__, e, file=sys.stderr); d = {"running": False, "state": ["warn", "Data not available"]}
+            d = read_tool(tid)
             meta = META.get(tid); out = catalog.public(tid)
             out.update(installed=bool(d) and not meta.get("incomplete"), actions=actions(tid, d, meta), values=meta["values"])
             for f in out["fields"]:
