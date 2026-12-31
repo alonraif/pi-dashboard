@@ -221,8 +221,8 @@ def kuma():
     else:
         c = service("uptime-kuma")
         if not c["running"]: return None
-        args = read("/proc/%s/cmdline" % c["pid"]).split("\0")      # DietPi sets the folder and the port here.
-        given = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
+        # DietPi sets the folder and the port in the service file. The program changes its command line, so that has no use here.
+        given = dict(re.findall(r"--(data-dir|port)=(\S+)", read("/etc/systemd/system/uptime-kuma.service")))
         try: path = os.path.join(os.readlink("/proc/%s/cwd" % c["pid"]), given.get("data-dir", "data"), "kuma.db")
         except OSError: path = ""
         c["port"] = number(given.get("port", "")) or 3001
