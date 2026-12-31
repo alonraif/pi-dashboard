@@ -45,6 +45,7 @@ main() {
   local need=""
   for p in python3 curl ca-certificates nftables iproute2 tar; do dpkg -s $p >/dev/null 2>&1 || need="$need $p"; done
   if [ -n "$need" ]; then
+    echo "     This can take some minutes on a slow memory card."
     export DEBIAN_FRONTEND=noninteractive
     apt-get -yq -o DPkg::Lock::Timeout=300 update >/dev/null
     # shellcheck disable=SC2086
