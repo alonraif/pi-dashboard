@@ -70,7 +70,7 @@ TOOLS = {
         "name": "Uptime Kuma", "about": "Checks your router, servers and websites, and shows when one stops.",
         "source": "Docker image louislam/uptime-kuma", "home": "https://github.com/louislam/uptime-kuma", "memory": 130, "port": 3001, "login": "admin",
         "note": "The installation adds a check of the internet and a check of your router. You can add more in Uptime Kuma.",
-        "ports": [3001], "needs": [3001], "docker": True, "container": "uptime-kuma", "fields": [PASSWORD]},
+        "ports": [3001, 3002], "needs": [3001], "docker": True, "container": "uptime-kuma", "fields": [PASSWORD]},
     "speedtest": {
         "name": "Speedtest Tracker", "about": "Measures your internet speed on a schedule and keeps the history.",
         "source": "Docker image linuxserver/speedtest-tracker", "home": "https://docs.speedtest-tracker.dev", "memory": 110, "port": 8765,

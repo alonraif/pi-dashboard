@@ -36,7 +36,20 @@ need_docker() {
     "${APT[@]}" install --no-install-recommends docker-ce docker-ce-cli containerd.io
   fi
   systemctl enable --now docker
+  # Give the downloads a low disk priority, so that the other tools stay online. Not all kernels support this.
+  for unit in docker containerd; do systemctl set-property --runtime $unit.service IOWeight=10 CPUWeight=20 2>/dev/null || true; done
   docker info >/dev/null || fail "Docker does not start. Read the Docker log with: journalctl -u docker"
+}
+
+# pull_image IMAGE: a registry can refuse a request for a short time, so try again.
+pull_image() {
+  local n
+  for n in 5 15 30 60; do
+    if docker pull "$1"; then return 0; fi
+    echo "The download stopped. The next attempt starts in $n seconds."
+    sleep $n
+  done
+  docker pull "$1" || fail "The download does not work. Examine the internet connection, and try again later."
 }
 
 # start_container NAME [docker run options] IMAGE: replace the container. The data stays in its folder.

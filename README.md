@@ -37,6 +37,8 @@ The page shows each step of an installation, and then the live data of the tool.
 
 If a tool is already on the Pi, the dashboard shows its data and does not install it again. It finds the service `adguardhome`, the service `twingate-connector`, and containers with the names `uptime-kuma`, `speedtest-tracker` and `netalertx`.
 
+Before a large download, the dashboard measures the write speed of the storage. If it is below 5 MB each second, the page tells you first, because a slow memory card can stop the other tools during the download.
+
 ## Commands
 
 ```

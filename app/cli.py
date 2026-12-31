@@ -21,7 +21,7 @@ Tools: """ + ", ".join(catalog.TOOLS)
 def ask(q):
     try: out = ask_agent(q)
     except OSError: sys.exit("The install service does not answer. Read its log with: sudo journalctl -u pi-dashboard-agent")
-    if "error" in out: sys.exit("\n".join([out["error"]] + ["  %s: %s" % i for i in out.get("fields", {}).items()]))
+    if "error" in out and not out.get("confirm"): sys.exit("\n".join([out["error"]] + ["  %s: %s" % i for i in out.get("fields", {}).items()]))
     return out
 
 
@@ -63,7 +63,12 @@ def run_tool(action, tool):
             elif f["type"] == "password":
                 values[f["id"]] = getpass.getpass("%s (hidden%s): " % (f["label"], "" if action == "install" else ", empty to keep it"))
             else: values[f["id"]] = input("%s%s: " % (f["label"], " [%s]" % old if old else "")) or old
-    ask({"op": "start", "tool": tool, "action": action, "values": values})
+    q = {"op": "start", "tool": tool, "action": action, "values": values}
+    out = ask(q)
+    if out.get("confirm"):
+        print(out["error"])
+        if input("Type yes to continue: ") != "yes": return
+        q["confirmed"] = True; ask(q)
     shown = 0
     while True:
         job = ask({"op": "job"})["job"]

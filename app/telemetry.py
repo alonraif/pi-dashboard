@@ -221,9 +221,11 @@ def kuma():
     else:
         c = service("uptime-kuma")
         if not c["running"]: return None
-        try: path = os.readlink("/proc/%s/cwd" % c["pid"]) + "/data/kuma.db"
+        args = read("/proc/%s/cmdline" % c["pid"]).split("\0")      # DietPi sets the folder and the port here.
+        given = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
+        try: path = os.path.join(os.readlink("/proc/%s/cwd" % c["pid"]), given.get("data-dir", "data"), "kuma.db")
         except OSError: path = ""
-        c["port"] = 3002      # The port that DietPi uses.
+        c["port"] = number(given.get("port", "")) or 3001
     if not c["running"]: return c
     if "image" in c:
         c["version"] = VERSIONS.get(c["image"], lambda: re.search(r'"version": "([\d.]+)', output("docker", "exec", "uptime-kuma", "cat", "package.json"))[1])
@@ -232,9 +234,11 @@ def kuma():
     checks = [{"name": str(n)[:80], "status": "paused" if not a else {0: "down", 1: "up", 2: "pending", 3: "paused"}.get(s, "pending"), "ms": p}
               for n, a, s, p, _ in r or []]
     down = [x for x in checks if x["status"] == "down"]
+    users = rows(path, "select count(*) from user")
     c["checks"] = sorted(checks, key=lambda x: x["status"] != "down")[:12]
     c["counts"] = {"up": sum(x["status"] == "up" for x in checks), "down": len(down), "all": len(checks)}
-    c["state"] = ["warn", "Data not available"] if r is None else ["bad", "1 check is down" if len(down) == 1 else "%d checks are down" % len(down)] if down \
+    c["state"] = ["warn", "Data not available"] if r is None else ["warn", "Open it and create the user"] if users == [(0,)] else \
+        ["bad", "1 check is down" if len(down) == 1 else "%d checks are down" % len(down)] if down \
         else ["good", "All checks are up"] if checks else ["good", "Running, no checks"]
     return c
 

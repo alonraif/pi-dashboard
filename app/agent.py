@@ -39,6 +39,28 @@ def port_used(port):
         except OSError: return True
 
 
+class Storage:
+    """The write speed of the storage. On a slow memory card, a large download can stop the other tools for some time."""
+    SLOW = 5.0; speed = None; at = 0
+    def measure(self):
+        """Write 8 MB at most, for 6 seconds at most. Returns megabytes for each second."""
+        if self.speed and time.monotonic() - self.at < 6 * 3600: return self.speed
+        path = STATE + "/speed-test"; block = os.urandom(256 * 1024); done = 0
+        try:
+            with open(path, "wb", buffering=0) as f:
+                begin = time.monotonic()
+                while done < 32 and time.monotonic() - begin < 6: f.write(block); os.fdatasync(f.fileno()); done += 1
+                self.speed = round(done * len(block) / 1e6 / max(0.001, time.monotonic() - begin), 1); self.at = time.monotonic()
+        finally:
+            try: os.unlink(path)
+            except OSError: pass
+        return self.speed
+STORAGE = Storage()
+
+
+class NeedsConfirmation(ValueError): pass
+
+
 def actions(tool, data, meta):
     """The actions that are possible now."""
     if meta.get("incomplete") or not data: return ["install"]
@@ -68,7 +90,7 @@ class Job:
 
     def running(self): return bool(self.last and self.last["state"] == "running")
 
-    def start(self, tool, action, values):
+    def start(self, tool, action, values, confirmed=False):
         if tool not in catalog.TOOLS or action not in catalog.ACTIONS: raise ValueError("Unknown tool or action.")
         spec = catalog.TOOLS[tool]
         with self.lock:
@@ -81,6 +103,9 @@ class Job:
                 for p in spec.get("needs", []):
                     if p == 53 and "127.0.0.53" in telemetry.read("/etc/resolv.conf"): continue      # The script moves this service.
                     if port_used(p): raise ValueError("Another program uses port %d. Stop that program first." % p)
+            if spec.get("docker") and action != "configure" and not confirmed and STORAGE.measure() < STORAGE.SLOW:
+                raise NeedsConfirmation("The storage of the Pi is slow: it writes %.1f MB each second. This download is several hundred MB. "
+                                        "It can take a long time, and the other tools can stop for some minutes. A faster memory card prevents this." % STORAGE.speed)
             for f in spec["fields"]:      # An old installation can have no saved value.
                 if f["type"] == "select" and f["id"] not in clean: clean[f["id"]] = f["default"]
                 if f["type"] == "text" and f.get("default") == "@subnets" and f["id"] not in clean: clean[f["id"]] = default_subnets()
@@ -97,7 +122,7 @@ class Job:
         env.update({"V_" + k.upper(): v for k, v in values.items()})
         job, error, code = self.last, None, 1
         try:
-            self.proc = subprocess.Popen(["/bin/bash", "%s/tools/%s.sh" % (HERE, tool), action], env=env, stdin=subprocess.DEVNULL,
+            self.proc = subprocess.Popen(["ionice", "-c3", "nice", "-n10", "/bin/bash", "%s/tools/%s.sh" % (HERE, tool), action], env=env, stdin=subprocess.DEVNULL,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, text=True, errors="replace")
             timer = threading.Timer(JOB_TIMEOUT, lambda: os.killpg(self.proc.pid, signal.SIGKILL)); timer.start()
             for line in self.proc.stdout:
@@ -124,7 +149,7 @@ class Job:
 class History:
     """One result for each tool and minute, for 24 hours."""
     path = STATE + "/history.json"
-    def __init__(self): self.items = [x for x in load(self.path, []) if x[0] > time.time() - 86400]
+    def __init__(self): self.items = [x for x in load(self.path, []) if x[0] > time.time() - 86400 and isinstance(x[1], dict)]
     def add(self, result):
         self.items.append([int(time.time()), result])
         while self.items and self.items[0][0] < time.time() - 86400: self.items.pop(0)
@@ -177,7 +202,7 @@ def handle(q):
     if op == "status": return {**snapshot(), "job": JOB.view()}
     if op == "job": return {"job": JOB.view(True)}
     if op == "start":
-        JOB.start(q.get("tool"), q.get("action"), q.get("values") or {}); SNAP["at"] = 0
+        JOB.start(q.get("tool"), q.get("action"), q.get("values") or {}, q.get("confirmed") is True); SNAP["at"] = 0
         return {"job": JOB.view()}
     if op == "network":
         value = firewall.parse(q.get("allowed"))
@@ -202,6 +227,7 @@ class Handler(socketserver.StreamRequestHandler):
             q = json.loads(line)
             if not isinstance(q, dict): raise ValueError("The request is not valid.")
             out = handle(q)
+        except NeedsConfirmation as e: out = {"error": str(e), "confirm": True}
         except catalog.FieldErrors as e: out = {"error": str(e), "fields": e.errors}
         except (ValueError, TypeError) as e: out = {"error": str(e)[:300]}
         except Exception as e:

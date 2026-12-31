@@ -49,7 +49,7 @@ let last=null,job=null,timer=null;
 
 async function api(path,body){const r=await fetch('api/'+path,{signal:AbortSignal.timeout(35000),...(body?{method:'POST',headers:{'Content-Type':'application/json','X-Pi-Dashboard':'1'},body:JSON.stringify(body)}:{})});
  const d=await r.json().catch(()=>({error:'The Pi gave an unexpected answer.'}));if(r.status==401&&path!='login'){gate();throw Object.assign(Error('Sign in first.'),{handled:true})}
- if(!r.ok)throw Object.assign(Error(d.error||'The request failed.'),{fields:d.fields||(d.field?{[d.field]:d.error}:null),answer:true});return d}
+ if(!r.ok)throw Object.assign(Error(d.error||'The request failed.'),{fields:d.fields||(d.field?{[d.field]:d.error}:null),answer:true,confirm:d.confirm});return d}
 
 const extra={
  twingate:()=>'',adguard:()=>'',
@@ -107,9 +107,9 @@ function form(title,note,fields,button,send){const D=$('#dialog');D.innerHTML=`<
 const input=f=>`<label for="f-${f.id}">${esc(f.label)}</label>`+(f.type=='select'?`<select id="f-${f.id}" name="${f.id}">${f.choices.map(([v,t])=>`<option value="${esc(v)}" ${v==f.value?'selected':''}>${esc(t)}</option>`).join('')}</select>`
  :`<input id="f-${f.id}" name="${f.id}" type="${f.type}" value="${esc(f.value||'')}" autocomplete="${f.auto||(f.type=='password'?'new-password':'off')}" autocapitalize="none" spellcheck="false" aria-describedby="h-${f.id} e-${f.id}">`)+`<p class="hint" id="h-${f.id}">${esc(f.help||'')}</p><p class="err" id="e-${f.id}"></p>`;
 async function submit(e,fn){e.preventDefault();const F=e.target,b=F.querySelector('button.main');F.querySelectorAll('.err').forEach(x=>x.textContent='');F.querySelectorAll('[aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));b.disabled=true;
- try{await fn(Object.fromEntries(new FormData(F)))}catch(x){let first;for(const [k,m] of Object.entries(x.fields||{})){const i=F.elements[k];if(i){i.setAttribute('aria-invalid','true');$('#e-'+k).textContent=m;first??=i}}if(first)first.focus();else F.querySelector('#ferr').textContent=x.message}finally{b.disabled=false}}
+ try{await fn(Object.fromEntries(new FormData(F)))}catch(x){let first;for(const [k,m] of Object.entries(x.fields||{})){const i=F.elements[k];if(i){i.setAttribute('aria-invalid','true');$('#e-'+k).textContent=m;first??=i}}if(first)first.focus();else F.querySelector('#ferr').textContent=x.message;if(x.confirm){F.dataset.confirmed='1';b.textContent='Continue on slow storage'}}finally{b.disabled=false}}
 
-const start=(tool,action,values)=>api('start',{tool,action,values}).then(()=>{job={state:'running'};follow();load();scrollTo({top:0,behavior:'smooth'})});
+const start=(tool,action,values)=>api('start',{tool,action,values,confirmed:$('#dialog form')?.dataset.confirmed=='1'}).then(()=>{job={state:'running'};follow();load();scrollTo({top:0,behavior:'smooth'})});
 const DO={
  install:i=>{const t=last.tools[i];form('Install '+t.name,t.note,t.fields.map(f=>({...f,label:f.label.replace('New password','Password'),value:t.values[f.id]||f.default})),'Install',v=>start(i,'install',v))},
  configure:i=>{const t=last.tools[i];form(t.name+' settings','',t.fields.map(f=>({...f,value:t.values[f.id]||(f.type=='password'?'':f.default),help:f.type=='password'?'Leave this empty to keep the current one.':i=='twingate'&&!t.values[f.id]?'Leave this empty to keep the current one.':f.help})),'Save',v=>start(i,'configure',v))},

@@ -5,7 +5,7 @@ NAME=uptime-kuma
 
 run() {
   step "Download the latest Uptime Kuma"
-  docker pull $IMAGE
+  pull_image $IMAGE
   step "Start Uptime Kuma"
   install -d -m 0700 $DATA/kuma
   start_container $NAME -p 3001:3001 -v $DATA/kuma:/app/data -e UPTIME_KUMA_DB_TYPE=sqlite --memory 320m $IMAGE

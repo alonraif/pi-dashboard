@@ -4,7 +4,7 @@ IMAGE=ghcr.io/netalertx/netalertx:latest
 NAME=netalertx
 CONF=$DATA/netalertx/config/app.conf
 
-pull() { step "Download the latest NetAlertX"; docker pull $IMAGE; }
+pull() { step "Download the latest NetAlertX"; pull_image $IMAGE; }
 
 run() {
   step "Start NetAlertX"

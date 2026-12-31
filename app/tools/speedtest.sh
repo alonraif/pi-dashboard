@@ -4,7 +4,7 @@ IMAGE=lscr.io/linuxserver/speedtest-tracker:latest
 NAME=speedtest-tracker
 ENVF=$DATA/speedtest.env
 
-pull() { step "Download the latest Speedtest Tracker"; docker pull $IMAGE; }
+pull() { step "Download the latest Speedtest Tracker"; pull_image $IMAGE; }
 
 # run [docker run options]: ADMIN_PASSWORD is only given for the first start, when the program creates its user.
 run() {
