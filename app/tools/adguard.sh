@@ -65,7 +65,7 @@ case $1 in
     step "Test the DNS answers"
     check_dns
     for _ in $(seq 30); do      # The block lists load a short time after the start.
-      python3 -I "$APP/dnsprobe.py" doubleclick.net | grep -q '0\.0\.0\.0' && break
+      [[ $(python3 -I "$APP/dnsprobe.py" doubleclick.net || true) != *' 0.0.0.0' ]] || break
       sleep 2
     done ;;
   configure)
