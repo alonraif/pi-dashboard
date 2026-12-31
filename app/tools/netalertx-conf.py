@@ -11,7 +11,7 @@ def interface(net):
     r = subprocess.run(["ip", "-j", "route", "get", host], capture_output=True, text=True)
     route = json.loads(r.stdout or "[]")
     if not route or route[0].get("gateway"):
-        print("@@error The Pi has no direct connection to %s." % net); sys.exit(1)
+        print("@@error This computer has no direct connection to %s." % net); sys.exit(1)
     if route[0]["dev"] == "lo":
         a = json.loads(subprocess.run(["ip", "-j", "addr"], capture_output=True, text=True).stdout)
         return next(i["ifname"] for i in a if any(x.get("local") == host for x in i["addr_info"]))

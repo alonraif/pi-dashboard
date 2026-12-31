@@ -4,7 +4,7 @@ It never runs a command from a request. A request names a tool and an action of 
 """
 import json, os, pwd, re, signal, socket, socketserver, struct, subprocess, sys, threading, time
 import catalog, firewall, telemetry
-from common import AGENT_SOCKET, MAX_REQUEST, VERSION, WEB_USER, load_config, save_config, write_atomic
+from common import AGENT_SOCKET, BOX, MAX_REQUEST, VERSION, WEB_USER, load_config, save_config, write_atomic
 
 STATE = "/var/lib/pi-dashboard"
 BUSY = "/run/pi-dashboard/busy"
@@ -76,7 +76,7 @@ class Job:
     def __init__(self):
         self.lock = threading.Lock(); self.proc = None
         self.last = load(STATE + "/job.json", None)
-        if self.last and self.last["state"] == "running": self.finish("failed", "The Pi or the dashboard stopped during this task. Try again.")
+        if self.last and self.last["state"] == "running": self.finish("failed", "The %s or the dashboard stopped during this task. Try again." % BOX)
         self.clear_busy()
 
     def clear_busy(self):
@@ -97,7 +97,7 @@ class Job:
             if self.running(): raise ValueError("Another task is running. Wait until it is complete.")
             meta = META.get(tool); saved = meta["values"]
             try: data = telemetry.READERS[tool]()
-            except telemetry.Busy: raise ValueError("The Pi is busy now. Try again in one minute.")
+            except telemetry.Busy: raise ValueError("The %s is busy now. Try again in one minute." % BOX)
             if action not in actions(tool, data, meta): raise ValueError("This action is not possible now. Load the page again.")
             clean = catalog.validate(tool, action, values, saved)
             if action == "update": clean = dict(saved)
@@ -106,8 +106,8 @@ class Job:
                     if p == 53 and "127.0.0.53" in telemetry.read("/etc/resolv.conf"): continue      # The script moves this service.
                     if port_used(p): raise ValueError("Another program uses port %d. Stop that program first." % p)
             if spec.get("docker") and action != "configure" and not confirmed and STORAGE.measure() < STORAGE.SLOW:
-                raise NeedsConfirmation("The storage of the Pi is slow: it writes %.1f MB each second. This download is several hundred MB. "
-                                        "It can take a long time, and the other tools can stop for some minutes. A faster memory card prevents this." % STORAGE.speed)
+                raise NeedsConfirmation("The storage of the %s is slow: it writes %.1f MB each second. This download is several hundred MB. "
+                                        "It can take a long time, and the other tools can stop for some minutes. A faster memory card or disk prevents this." % (BOX, STORAGE.speed))
             for f in spec["fields"]:      # An old installation can have no saved value.
                 if f["type"] == "select" and f["id"] not in clean: clean[f["id"]] = f["default"]
                 if f["type"] == "text" and f.get("default") == "@subnets" and f["id"] not in clean: clean[f["id"]] = default_subnets()
@@ -245,7 +245,7 @@ class Handler(socketserver.StreamRequestHandler):
         except catalog.FieldErrors as e: out = {"error": str(e), "fields": e.errors}
         except (ValueError, TypeError) as e: out = {"error": str(e)[:300]}
         except Exception as e:
-            print("request", type(e).__name__, e, file=sys.stderr); out = {"error": "The Pi could not complete the request."}
+            print("request", type(e).__name__, e, file=sys.stderr); out = {"error": "The %s could not complete the request." % BOX}
         try: self.wfile.write(json.dumps(out).encode() + b"\n")
         except OSError: pass
 

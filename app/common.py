@@ -1,5 +1,5 @@
 """Values that the agent, the web server and the command line share. Standard library only."""
-import json, os, socket
+import json, os, re, socket
 
 VERSION = "1.0.0"
 CONFIG = "/etc/pi-dashboard/config.json"
@@ -8,6 +8,20 @@ WEB_STATE = "/var/lib/pi-dashboard-web"
 WEB_USER = "pi-dashboard"
 DEFAULTS = {"port": 80, "allowed": "auto"}
 MAX_REQUEST = 64 * 1024
+
+
+def model():
+    """The name of the computer: from the device tree on a Pi, or from the firmware on a PC."""
+    for path in ("/proc/device-tree/model", "/sys/class/dmi/id/product_name"):
+        try:
+            with open(path, errors="replace") as f: name = f.read().strip("\0 \n")[:60]
+        except OSError: continue
+        if name and not re.search(r"to be filled|system product|default string|not specified|o\.e\.m", name, re.I): return name
+    return None
+
+
+MODEL = model()
+BOX = "Pi" if "Pi" in (MODEL or "") else "server"      # The page uses this word for the computer.
 
 
 def load_config():

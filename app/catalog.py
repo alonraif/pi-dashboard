@@ -3,6 +3,7 @@
 The agent accepts only the tool ids, the actions and the fields in this file.
 """
 import ipaddress, re
+from common import BOX
 
 
 def text(pattern, message):
@@ -62,9 +63,9 @@ TOOLS = {
             {"id": "access", "label": "Access token", "type": "password", "check": token},
             {"id": "refresh", "label": "Refresh token", "type": "password", "check": token}]},
     "adguard": {
-        "name": "AdGuard Home", "about": "Blocks ads and trackers for each device that uses the Pi for DNS.",
+        "name": "AdGuard Home", "about": "Blocks ads and trackers for each device that uses the %s for DNS." % BOX,
         "source": "AdGuard Home releases on GitHub", "home": "https://github.com/AdguardTeam/AdGuardHome", "memory": 80, "port": 8083, "login": "admin",
-        "note": "After the installation, set the Pi as the DNS server in your router.",
+        "note": "After the installation, set the %s as the DNS server in your router." % BOX,
         "ports": [53, 853, 3000, 8083], "needs": [53, 3000, 8083], "fields": [PASSWORD]},
     "kuma": {
         "name": "Uptime Kuma", "about": "Checks your router, servers and websites, and shows when one stops.",
@@ -86,7 +87,7 @@ TOOLS = {
         "ports": [20211, 20212], "needs": [20211, 20212], "docker": True, "container": "netalertx",
         "fields": [PASSWORD,
                    {"id": "subnets", "label": "Networks to scan", "type": "text", "check": subnets, "default": "@subnets",
-                    "help": "For example 10.0.0.0/24. The Pi must be connected to the network."},
+                    "help": "For example 10.0.0.0/24. The %s must be connected to the network." % BOX},
                    {"id": "scan", "label": "Network scans", "type": "select", "check": choice, "default": "on",
                     "choices": [["on", "On"], ["off", "Off"]]}]},
 }

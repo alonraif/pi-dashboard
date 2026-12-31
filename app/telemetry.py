@@ -2,6 +2,7 @@
 import http.client, json, os, re, socket, sqlite3, subprocess, threading, time
 from collections import Counter
 from datetime import datetime, timezone
+from common import BOX, MODEL
 from dnsprobe import dns
 
 TICK = os.sysconf("SC_CLK_TCK")
@@ -309,7 +310,7 @@ CPU = Cpu()
 def temperature():
     zones = [(read("/sys/class/thermal/thermal_zone%d/type" % z), number(read("/sys/class/thermal/thermal_zone%d/temp" % z))) for z in range(10)]
     zones = [z for z in zones if z[1]]
-    best = next((z for z in zones if "cpu" in z[0].lower()), zones[0] if zones else None)
+    best = next((z for z in zones if "cpu" in z[0].lower() or z[0].startswith("x86_pkg")), zones[0] if zones else None)
     return best and best[1] / 1000
 
 
@@ -322,4 +323,4 @@ def system():
     return {"cpu": CPU.pct, "temp": temperature(), "mem": m["MemTotal"] - m["MemAvailable"], "memTotal": m["MemTotal"],
             "disk": (d.f_blocks - d.f_bfree) * d.f_frsize, "diskTotal": d.f_blocks * d.f_frsize, "up": int(uptime()),
             "addr": address, "host": socket.gethostname(), "net": PROBE.net_ms,
-            "model": read("/proc/device-tree/model").strip("\0 \n")[:60] or None}
+            "model": MODEL, "box": BOX}

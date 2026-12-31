@@ -100,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if not self.good_host(): return self.reply(421, {"error": "Open the dashboard with the address of the Pi."})
+        if not self.good_host(): return self.reply(421, {"error": "Open the dashboard with the address of its computer."})
         if path in FILES:
             name, kind = FILES[path]
             with open(os.path.join(STATIC, name), "rb") as f: return self.reply(200, f.read(), kind)

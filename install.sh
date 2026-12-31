@@ -21,7 +21,7 @@ uninstall() {
   systemctl daemon-reload
   rm -rf $DEST /etc/pi-dashboard /var/lib/pi-dashboard-web /usr/local/bin/pi-dashboard
   userdel pi-dashboard 2>/dev/null || true
-  say "The dashboard is removed. The tools and their data in /var/lib/pi-dashboard stay on the Pi."
+  say "The dashboard is removed. The tools and their data in /var/lib/pi-dashboard stay on this computer."
 }
 
 main() {

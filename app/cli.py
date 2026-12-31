@@ -10,7 +10,7 @@ HELP = """Use: sudo pi-dashboard COMMAND
   install TOOL             Install a tool from the terminal
   configure TOOL           Change the settings of a tool
   update-tool TOOL         Install the latest version of a tool
-  allow auto               Allow the networks that the Pi is connected to
+  allow auto               Allow the networks that this computer is connected to
   allow NETWORK...         Allow only these networks, for example 10.0.0.0/24
   update                   Install the latest version of the dashboard
   uninstall                Remove the dashboard. The tools and their data stay.
