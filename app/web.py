@@ -5,7 +5,7 @@ from common import MAX_REQUEST, WEB_STATE, ask_agent, load_config, write_atomic
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 AUTH, CODE = WEB_STATE + "/auth.json", WEB_STATE + "/setup-code"
-FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/scene.js": ("scene.js", "text/javascript; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8")}
 SESSION_SECONDS = 7 * 86400
 

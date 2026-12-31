@@ -9,4 +9,5 @@ docker run -d --name $NAME --privileged --cgroupns private --tmpfs /run --tmpfs 
 for _ in $(seq 30); do docker exec $NAME test -S /run/systemd/private && break; sleep 1; done
 OUT=$(docker exec -e PI_DASHBOARD_SOURCE=/src $NAME bash /src/install.sh)
 CODE=$(sed -n 's/^Setup code: //p' <<<"$OUT")
+for f in "" app.js scene.js style.css; do curl -fsS -o /dev/null "http://$(docker port $NAME 80 | head -1)/$f"; done; echo "ok   the files of the page"
 python3 tests/api_test.py "http://$(docker port $NAME 80 | head -1)" "$CODE" "$@"

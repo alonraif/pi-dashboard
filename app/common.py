@@ -1,7 +1,7 @@
 """Values that the agent, the web server and the command line share. Standard library only."""
 import json, os, re, socket
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 CONFIG = "/etc/pi-dashboard/config.json"
 AGENT_SOCKET = "/run/pi-dashboard/agent.sock"
 WEB_STATE = "/var/lib/pi-dashboard-web"

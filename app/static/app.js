@@ -23,24 +23,14 @@ function todo(d){const T=d.tools,y=d.system,n=y.net,u=d.updates||{},out=[],add=(
  if(u.available&&u.run?.state!='running')add('info',`Version ${u.latest} of the dashboard is available.`,'Update','do:selfupdate');
  return out}
 
-/* The top: a verdict, the measured path to the internet, live values, and the list. */
-function top_(d,items){const T=d.tools,y=d.system,n=y.net,on=i=>T[i].installed,down=n.tested&&n.ms==null,rdown=down&&n.router==null,tiles=[];
- const node=(k,t,s)=>`<li class="${k}"><b><i></i>${esc(t)}</b><span>${esc(s)}</span></li>`,link=(k,t)=>`<li class="link ${k}" aria-hidden="true"><span>${esc(t)}</span></li>`,tw=T.twingate;
- $('#path').innerHTML=(on('twingate')?node(tw.state[0],'Remote access',tw.state[1])+link(tw.state[0]=='good'&&!down?'good':'bad',''):'')
-  +node(!n.tested?'':down?'bad':'good','Internet',!n.tested?'Testing':down?'No answer':'Online')+link(!n.tested?'':down?'bad':'good',n.ms==null?'':ms(n.ms))
-  +node(!n.tested?'':rdown?'bad':'good','Router',!n.tested?'Testing':rdown?'No answer':'Works')+link(!n.tested?'':rdown?'bad':'good',n.router==null?'':ms(n.router))+node('good',y.host,y.addr||'No address');
- const s=n.samples||[],v=s.map(x=>x[1]),mid=median(v),lost=v.filter(x=>x==null).length,hi=Math.max((mid||1)*2.5,1),W=300,H=64,X=i=>s.length<2?0:W*i/(s.length-1),Y=x=>H-2-(H-6)*Math.min(1,x/hi);let p='',pen=0;
- s.forEach((x,i)=>{if(x[1]==null){pen=0;return}p+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(x[1]).toFixed(1);pen=1});const span=s.length>1?s.at(-1)[0]-s[0][0]:0;
- tiles.push(`<div><h2>Internet delay</h2><p class="big ${down?'bad':''}">${n.tested?down?'No answer':ms(n.ms):'–'}</p><p class="soft">${mid==null?'The first test is running.':`Normal is ${ms(mid)}. ${lost?`${lost} of ${s.length} tests got no answer.`:'No interruption.'}`}</p>
- ${s.length>2?`<svg class="trace" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Internet delay in the last ${dur(span)}">${s.map((x,i)=>x[1]==null?`<rect x="${Math.max(0,X(i)-1.5)}" width="3" height="${H}" fill="var(--bad)"/>`:'').join('')}<path d="${p}" fill="none" stroke="var(--allow)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>${s.map((x,i)=>`<rect x="${X(i-.5)}" width="${W/(s.length-1)}" height="${H}" fill="transparent" data-tip="${hour(x[0])}\n${x[1]==null?'No answer':ms(x[1])}"/>`).join('')}</svg><div class="ends"><span>${dur(span)} ago</span><span>Now</span></div>`:'<p class="soft fill">The graph starts after 3 minutes.</p>'}</div>`);
- const a=on('adguard')&&T.adguard.dns;if(a){const [q,b]=a.last_hour||[0,0],c=q?100*b/q:0;
-  tiles.push(`<div><h2>Ad blocker, last hour</h2><p class="big">${q?(c<10?c.toFixed(1):Math.round(c))+'%':a.devices?'Quiet':'Not in use'}</p><p class="soft">${q?`${num(b)} of ${num(q)} requests blocked`:a.devices?'No request in the last hour':'It waits for the first device'}</p>
-  <div class="share" role="img" aria-label="${num(q-b)} allowed, ${num(b)} blocked">${q?`<i style="flex:${q-b};background:var(--allow)" data-tip="Allowed: ${num(q-b)}"></i><i style="flex:${b};background:var(--block)" data-tip="Blocked: ${num(b)}"></i>`:'<i style="flex:1;background:var(--line)"></i>'}</div>
-  <p class="soft">${a.devices?(a.devices==1?'1 device uses':num(a.devices)+' devices use')+' it today':'No device uses it'}</p></div>`)}
- const x=on('netalertx')&&T.netalertx,c=x&&x.counts;if(c){const o=c.all-c.online;
-  tiles.push(`<div><h2>Devices in your network</h2><p class="big">${num(c.online)} online</p><p class="soft">${num(o)} offline${c.new?`, ${num(c.new)} new`:''}</p>
-  <div class="wall" role="img" aria-label="${c.online} devices online, ${o} offline, ${c.new} new">${(x.wall||[]).map(([n,ip,on,w])=>`<i class="${on?'on':''} ${w?'new':''}" data-tip="${esc(n||'Unknown device')}\n${esc(ip)}\n${on?'Online':'Offline'}${w?', new':''}"></i>`).join('')}</div><p class="soft keys"><span><i class="on"></i>Online</span><span><i></i>Offline</span><span><i class="new"></i>New</span></p></div>`)}
- $('#now').innerHTML=tiles.join('');
+/* The top: a verdict, the live picture, and the list. */
+function top_(d,items){const T=d.tools,y=d.system,n=y.net,on=i=>T[i].installed,down=n.tested&&n.ms==null,rdown=down&&n.router==null;
+ const x=on('netalertx')&&T.netalertx,a=on('adguard')&&T.adguard,q=a&&a.dns?.last_hour||[0,0],wall=x&&x.wall||[],dns=a&&a.dns?.devices||0,
+ devices=wall.length?wall.slice(0,80).map(([n,ip,o,w])=>({on:!!o,isNew:!!w,tip:`${n||'Unknown device'}\n${ip}\n${o?'Online':'Offline'}${w?', new':''}`})):Array.from({length:Math.min(dns,80)},()=>({on:true,isNew:false,tip:'A device that uses the ad blocker'})),
+ internet=down?'bad':'good',router=rdown?'bad':'good',remote=on('twingate')?T.twingate.state[0]:null,worst=['bad','warn'].find(k=>Object.keys(T).some(i=>on(i)&&T[i].state[0]==k))||'good';
+ Scene.set({devices,internet,router,remote,state:worst,shield:!!a&&a.state[0]!='bad',requests:q[0],blocked:q[0]?q[1]/q[0]:0,host:y.host,label:devices.length?'Your devices':'Your network',
+  aria:`Live picture of your network. Internet: ${down?'no answer':'works'}. Router: ${rdown?'no answer':'works'}.${remote?' Remote access: '+T.twingate.state[1]+'.':''}`});
+ $('#legend').innerHTML=[[q[0]&&devices.length,'--allow','Allowed request'],[q[1]&&devices.length,'--block','Blocked request'],[remote=='good'&&!down,'--good','Remote access'],[devices.some(v=>v.isNew&&v.on),'--warn','New device']].filter(v=>v[0]).map(([,c,t])=>`<span><i style="background:var(${c})"></i>${t}</span>`).join('');
  const M=6;$('#todo').innerHTML=items.length?`<h2>${items.length==1?'1 thing needs you':items.length+' things need you'}</h2><ul>${items.slice(0,M).map(([k,t,b,to])=>`<li>${mark(k)}<span>${esc(t)}</span>${b?to.startsWith('do:')?`<button data-do="${to.slice(3)}">${esc(b)}</button>`:`<a class="btn" href="${esc(to)}" target="_blank" rel="noopener">${esc(b)}</a>`:''}</li>`).join('')}</ul>${items.length>M?`<p class="soft">And ${items.length-M} more.</p>`:''}`
   :`<p class="calm">${mark('good')}Nothing needs you now.</p>`;
  const bad=items.filter(i=>i[0]=='bad'),inst=Object.keys(T).filter(on);
@@ -48,6 +38,11 @@ function top_(d,items){const T=d.tools,y=d.system,n=y.net,on=i=>T[i].installed,d
  $('#sub').textContent=inst.length?(bad.length?'The list below shows what to do.':items.length?'Everything works. The list below shows what you can do.':`All ${inst.length==1?'is':inst.length+' tools are'} working.`):'Install your first tool below.';
  document.title=(!inst.length?'':bad.length?'Problem: ':'OK: ')+'Pi dashboard'}
 const mark=k=>`<svg class="${k}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]||'<path d="M10 4v11M5.5 10.5L10 15l4.5-4.5"/>'}</svg>`;
+
+function delay(n){const s=n.samples||[];if(s.length<3)return '';const v=s.map(x=>x[1]),mid=median(v),lost=v.filter(x=>x==null).length,hi=Math.max((mid||1)*2.5,1),W=1000,H=100,X=i=>W*i/(s.length-1),Y=x=>H-2-(H-6)*Math.min(1,x/hi);let p='',pen=0;
+ s.forEach((x,i)=>{if(x[1]==null){pen=0;return}p+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(x[1]).toFixed(1);pen=1});const span=dur(s.at(-1)[0]-s[0][0]);
+ return `<section class="full"><div class="row"><h2>Internet delay</h2><span class="soft">${mid==null?'No answer':`Now ${n.ms==null?'no answer':ms(n.ms)}, normal ${ms(mid)}. `}${lost?`${lost} of ${s.length} tests got no answer.`:'No interruption.'}</span></div>
+ <svg class="trace" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Internet delay in the last ${span}">${s.map((x,i)=>x[1]==null?`<rect x="${Math.max(0,X(i)-2)}" width="4" height="${H}" fill="var(--bad)"/>`:'').join('')}<path d="${p}" fill="none" stroke="var(--allow)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>${s.map((x,i)=>`<rect x="${X(i-.5)}" width="${W/(s.length-1)}" height="${H}" fill="transparent" data-tip="${hour(x[0])}\n${x[1]==null?'No answer':ms(x[1])}"/>`).join('')}</svg><div class="ends"><span>${span} ago</span><span>Now</span></div></section>`}
 
 /* A small graph that fills the free area of the card. */
 function mini(r){const l=r.at(-1);if(!l)return '<p class="hint">The first speed test shows here.</p>';const W=300,H=100,hi=Math.max(...r.flatMap(x=>[x[1],x[2]]),1),X=i=>r.length<2?W:W*i/(r.length-1),Y=v=>H-3-(H-8)*v/hi,
@@ -122,7 +117,7 @@ function draw(d){const T=d.tools,y=d.system,ids=Object.keys(T),inst=ids.filter(i
  ${q.top.length?`<ol aria-label="Domains blocked most often">${q.top.map(([n,c])=>`<li><i style="width:${100*c/q.top[0][1]}%"></i><span title="${esc(n)}">${esc(n)}</span><b>${num(c)}</b></li>`).join('')}</ol>`:''}</section>`:'')
  +(sp?.length>1?`<section class="full"><div class="row"><h2>Internet speed, in Mbit/s</h2><div class="key"><span><i style="background:var(--allow)"></i>Download</span><span><i style="background:var(--block)"></i>Upload</span></div></div>
  <svg id="speed" role="img" aria-label="Internet speed of the last ${sp.length} tests. The table below has the values."></svg><details id="t2"><summary>Show as a table</summary><table><tr><th>Time</th><th>Download</th><th>Upload</th><th>Delay</th></tr>${[...sp].reverse().map(r=>`<tr><td>${day(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td><td>${ms(r[3])}</td></tr>`).join('')}</table></details></section>`:'')
- +`<section class="full"><h2>${esc(y.model||'The '+BOX)}</h2><div class="meters">${meter('Processor',y.cpu+'%',y.cpu,85)}${meter('Temperature',y.temp==null?'–':Math.round(y.temp)+' °C',y.temp,75)}${meter('Memory',mb(y.mem)+' of '+mb(y.memTotal),100*y.mem/y.memTotal,85)}${meter('Storage',mb(y.disk)+' of '+mb(y.diskTotal),100*y.disk/y.diskTotal,85)}</div></section>`
+ +delay(y.net) +`<section class="full"><h2>${esc(y.model||'The '+BOX)}</h2><div class="meters">${meter('Processor',y.cpu+'%',y.cpu,85)}${meter('Temperature',y.temp==null?'–':Math.round(y.temp)+' °C',y.temp,75)}${meter('Memory',mb(y.mem)+' of '+mb(y.memTotal),100*y.mem/y.memTotal,85)}${meter('Storage',mb(y.disk)+' of '+mb(y.diskTotal),100*y.disk/y.diskTotal,85)}</div></section>`
  +updates(d.updates,T,busy)+(miss.length?`<h2 class="group">${inst.length?'Add more tools':'Tools that you can install'}</h2>${miss.map(add).join('')}`:'');
  opened.forEach(i=>{const e=document.getElementById(i);if(e)e.open=true});if(act)document.querySelector(`[data-key="${act}"]`)?.focus({preventScroll:true});bars(d);speed(d)}
 
