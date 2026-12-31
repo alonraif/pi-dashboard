@@ -1,0 +1,15 @@
+[Unit]
+Description=Pi dashboard: allow only the selected networks
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -B /opt/pi-dashboard/app/firewall.py
+ExecStop=/usr/sbin/nft delete table inet pi_dashboard
+
+[Install]
+WantedBy=multi-user.target

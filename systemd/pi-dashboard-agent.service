@@ -1,0 +1,17 @@
+[Unit]
+Description=Pi dashboard: install service and live data
+After=network.target pi-dashboard-firewall.service
+Wants=pi-dashboard-firewall.service
+
+[Service]
+ExecStart=/usr/bin/python3 -B /opt/pi-dashboard/app/agent.py
+RuntimeDirectory=pi-dashboard
+RuntimeDirectoryMode=0755
+StateDirectory=pi-dashboard
+StateDirectoryMode=0700
+Restart=always
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

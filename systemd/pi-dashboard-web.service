@@ -1,0 +1,32 @@
+[Unit]
+Description=Pi dashboard: web page
+After=network.target pi-dashboard-agent.service
+Wants=pi-dashboard-agent.service
+
+[Service]
+User=pi-dashboard
+Group=pi-dashboard
+ExecStart=/usr/bin/python3 -B /opt/pi-dashboard/app/web.py
+StateDirectory=pi-dashboard-web
+StateDirectoryMode=0700
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+MemoryMax=128M
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
