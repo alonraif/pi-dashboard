@@ -133,6 +133,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/logout":
             AUTHS.close(self.cookie()); return self.reply(200, {}, headers=[("Set-Cookie", "session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")])
         if path == "/api/start": return self.agent({"op": "start", "tool": q.get("tool"), "action": q.get("action"), "values": q.get("values"), "confirmed": q.get("confirmed")})
+        if path in ("/api/check", "/api/update"): return self.agent({"op": path[5:]})
+        if path == "/api/automatic": return self.agent({"op": "automatic", "dashboard": q.get("dashboard"), "tools": q.get("tools")})
         if path == "/api/network": return self.agent({"op": "network", "allowed": q.get("allowed"), "client": self.client()})
         self.reply(404, {"error": "Not found."})
 

@@ -1,6 +1,6 @@
 """Reads the state and the live data of the tools and of the Pi. It changes nothing."""
 import http.client, json, os, re, socket, sqlite3, subprocess, threading, time
-from collections import Counter
+from collections import Counter, deque
 from datetime import datetime, timezone
 from common import BOX, MODEL
 from dnsprobe import dns
@@ -110,11 +110,27 @@ def when(s):
 
 class Probe:
     """Network tests. They run in the background, not for each page view."""
-    dns_ok = blocks = dns_ms = net_ms = None
-    def run(self):
+    dns_ok = blocks = dns_ms = net_ms = router_ms = None
+    def __init__(self): self.net = deque(maxlen=180)      # One result for each minute: [time, delay or null].
+
+    @staticmethod
+    def delay(address, port, wait):
+        """The time in ms until the computer at this address answers. A refused connection is also an answer."""
         t = time.monotonic()
-        try: socket.create_connection(("9.9.9.9", 443), 4).close(); self.net_ms = round((time.monotonic() - t) * 1000, 1)
-        except OSError: self.net_ms = None
+        try: socket.create_connection((address, port), wait).close()
+        except ConnectionRefusedError: pass
+        except OSError: return None
+        return round((time.monotonic() - t) * 1000, 1)
+
+    def run(self):
+        self.net_ms = next((v for a in ("9.9.9.9", "1.1.1.1") if (v := self.delay(a, 443, 4)) is not None), None)
+        self.net.append([int(time.time()), self.net_ms])
+        g = gateway(); self.router_ms = next((v for p in (80, 53, 443) if (v := self.delay(g, p, 1)) is not None), None) if g else None
+
+    def view(self):
+        """The router can hide from this test. If the internet works, the router works too."""
+        return {"ms": self.net_ms, "tested": bool(self.net), "router": self.router_ms, "samples": list(self.net)}
+
     def run_dns(self):
         address, self.dns_ms = dns("example.com")
         self.blocks = dns("doubleclick.net")[0] == "0.0.0.0"
@@ -122,9 +138,14 @@ class Probe:
 PROBE = Probe()
 
 
+def gateway():
+    try: return json.loads(subprocess.run(["ip", "-j", "-4", "route", "show", "default"], capture_output=True, text=True, timeout=5).stdout)[0].get("gateway", "")
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError): return ""
+
+
 class QueryLog:
     """Reads the new lines of the AdGuard Home query log and counts them for each hour."""
-    def __init__(self): self.hours = {}; self.ino = None; self.pos = 0; self.rules = 0; self.rules_key = None; self.lock = threading.Lock()
+    def __init__(self): self.hours = {}; self.minutes = {}; self.ino = None; self.pos = 0; self.rules = 0; self.rules_key = None; self.lock = threading.Lock()
 
     def _feed(self, path, pos, limit=40 << 20):
         size = os.path.getsize(path)
@@ -139,8 +160,9 @@ class QueryLog:
                     if d.get("IP") in ("127.0.0.1", "::1"): continue      # Tests of this dashboard.
                     t = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", d["T"])).timestamp()
                     if t < oldest: continue
-                    h = self.hours.setdefault(int(t // 3600), [0, 0, Counter()]); h[0] += 1
-                    if (d.get("Result") or {}).get("IsFiltered"): h[1] += 1; h[2][str(d["QH"])[:253]] += 1
+                    h = self.hours.setdefault(int(t // 3600), [0, 0, Counter(), set()]); h[0] += 1; m = self.minutes.setdefault(int(t // 60), [0, 0]); m[0] += 1
+                    if len(h[3]) < 1000: h[3].add(str(d.get("IP"))[:45])
+                    if (d.get("Result") or {}).get("IsFiltered"): h[1] += 1; m[1] += 1; h[2][str(d["QH"])[:253]] += 1
                 except (ValueError, KeyError, TypeError): continue
         return pos
 
@@ -156,6 +178,7 @@ class QueryLog:
         except OSError: pass
         now = int(time.time() // 3600)
         for h in [h for h in self.hours if h < now - 23]: del self.hours[h]
+        for m in [m for m in self.minutes if m <= time.time() // 60 - 60]: del self.minutes[m]
         for h in self.hours.values():
             if len(h[2]) > 4000: h[2] = Counter(dict(h[2].most_common(1000)))
         try:
@@ -173,8 +196,10 @@ class QueryLog:
             self.update(folder)
             now = int(time.time() // 3600); top = Counter()
             for h in self.hours.values(): top.update(h[2])
+            ips = set().union(*(h[3] for h in self.hours.values())); v4 = {i for i in ips if ":" not in i}      # One device can have many IPv6 addresses.
             r = [[h * 3600] + self.hours.get(h, [0, 0])[:2] for h in range(now - 23, now + 1)]
-            return {"hours": r, "total": sum(x[1] for x in r), "blocked": sum(x[2] for x in r), "top": top.most_common(6), "rules": self.rules}
+            return {"hours": r, "total": sum(x[1] for x in r), "blocked": sum(x[2] for x in r), "devices": len(v4 or ips),
+                    "last_hour": [sum(m[i] for m in self.minutes.values()) for i in (0, 1)], "top": top.most_common(6), "rules": self.rules}
 LOG = QueryLog()
 
 
@@ -290,6 +315,7 @@ def netalertx():
         c["counts"] = {"all": len(r), "online": sum(bool(x[4]) for x in r), "new": sum(bool(x[5]) for x in r)}
         c["devices"] = [{"name": str(n or "")[:60], "vendor": str(v or "")[:60], "ip": str(ip or "")[:45], "online": bool(o), "new": bool(w)}
                         for n, v, ip, _, o, w in r[:8]]
+        c["wall"] = [[str(n or "")[:60] or str(v or "")[:60], str(ip or "")[:45], int(bool(o)), int(bool(w))] for n, v, ip, _, o, w in sorted(r, key=lambda x: (not x[4], not x[5]))[:150]]
     c["scan"] = not off
     c["state"] = no_data(c) if r is None else ["warn", "Scans are off"] if off else ["good", "Scanning"]
     return c
@@ -322,5 +348,5 @@ def system():
     except OSError: pass
     return {"cpu": CPU.pct, "temp": temperature(), "mem": m["MemTotal"] - m["MemAvailable"], "memTotal": m["MemTotal"],
             "disk": (d.f_blocks - d.f_bfree) * d.f_frsize, "diskTotal": d.f_blocks * d.f_frsize, "up": int(uptime()),
-            "addr": address, "host": socket.gethostname(), "net": PROBE.net_ms,
+            "addr": address, "host": socket.gethostname(), "net": PROBE.view(),
             "model": MODEL, "box": BOX}

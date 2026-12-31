@@ -3,7 +3,7 @@
 It never runs a command from a request. A request names a tool and an action of catalog.py, and the agent runs the script for it.
 """
 import json, os, pwd, re, signal, socket, socketserver, struct, subprocess, sys, threading, time
-import catalog, firewall, telemetry
+import catalog, firewall, telemetry, updates
 from common import AGENT_SOCKET, BOX, MAX_REQUEST, VERSION, WEB_USER, load_config, save_config, write_atomic
 
 STATE = "/var/lib/pi-dashboard"
@@ -25,11 +25,6 @@ class Meta:
     def get(self, tool): return load(self.path(tool), {"values": {}})
     def put(self, tool, data): write_atomic(self.path(tool), json.dumps(data))
 META = Meta()
-
-
-def gateway():
-    try: return json.loads(subprocess.run(["ip", "-j", "-4", "route", "show", "default"], capture_output=True, text=True, timeout=5).stdout)[0].get("gateway", "")
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError): return ""
 
 
 def port_used(port):
@@ -90,11 +85,12 @@ class Job:
 
     def running(self): return bool(self.last and self.last["state"] == "running")
 
-    def start(self, tool, action, values, confirmed=False):
+    def start(self, tool, action, values, confirmed=False, auto=False):
         if tool not in catalog.TOOLS or action not in catalog.ACTIONS: raise ValueError("Unknown tool or action.")
         spec = catalog.TOOLS[tool]
         with self.lock:
             if self.running(): raise ValueError("Another task is running. Wait until it is complete.")
+            if UPDATES.running(): raise ValueError("The dashboard installs an update now. Try again in some minutes.")
             meta = META.get(tool); saved = meta["values"]
             try: data = telemetry.READERS[tool]()
             except telemetry.Busy: raise ValueError("The %s is busy now. Try again in one minute." % BOX)
@@ -115,14 +111,15 @@ class Job:
             meta["values"] = {k: v for k, v in clean.items() if k not in secret}
             if action == "install": meta["incomplete"] = True
             META.put(tool, meta)
-            self.last = {"tool": tool, "action": action, "state": "running", "steps": [], "log": [], "error": None, "started": int(time.time()), "step_at": int(time.time()), "ended": None}
+            self.last = {"tool": tool, "action": action, "state": "running", "steps": [], "log": [], "error": None, "started": int(time.time()), "step_at": int(time.time()), "ended": None, "auto": auto}
             write_atomic(BUSY, tool); self.save()
             threading.Thread(target=self.run, args=(tool, action, clean, list(secret.values())), daemon=True).start()
 
     def run(self, tool, action, values, secret):
-        env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "GATEWAY": gateway()}
+        env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "GATEWAY": telemetry.gateway()}
         env.update({"V_" + k.upper(): v for k, v in values.items()})
         job, error, code = self.last, None, 1
+        if job["auto"]: env["AUTO"] = "1"      # The script stops early if there is no new version.
         try:
             self.proc = subprocess.Popen(["ionice", "-c3", "nice", "-n10", "/bin/bash", "%s/tools/%s.sh" % (HERE, tool), action], env=env, stdin=subprocess.DEVNULL,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, text=True, errors="replace")
@@ -131,6 +128,7 @@ class Job:
                 line = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f]", "", line).rstrip()[:500]
                 for s in secret: line = line.replace(s, "[hidden]")
                 if line.startswith("@@step "): job["steps"].append(line[7:]); job["step_at"] = int(time.time()); line = "== " + line[7:]
+                elif line == "@@same": job["same"] = True; continue
                 elif line.startswith("@@error "): error = line[8:]; continue
                 if line: job["log"] = job["log"][-299:] + [line]
             code = self.proc.wait(); timer.cancel()
@@ -166,7 +164,7 @@ class History:
         return out
 
 
-JOB = HISTORY = None
+JOB = HISTORY = UPDATES = None
 SNAP = {"at": 0, "data": None}
 SNAP_LOCK = threading.Lock()
 GOOD = {}      # The last good data of each tool, with its time.
@@ -213,7 +211,10 @@ def snapshot():
 
 def handle(q):
     op = q.get("op")
-    if op == "status": return {**snapshot(), "job": JOB.view()}
+    if op == "status": return {**snapshot(), "job": JOB.view(), "updates": UPDATES.view()}
+    if op == "check": UPDATES.check(); return {"updates": UPDATES.view()}
+    if op == "update": UPDATES.install(); return {"updates": UPDATES.view()}
+    if op == "automatic": UPDATES.settings(q.get("dashboard"), q.get("tools")); return {"updates": UPDATES.view()}
     if op == "job": return {"job": JOB.view(True)}
     if op == "start":
         JOB.start(q.get("tool"), q.get("action"), q.get("values") or {}, q.get("confirmed") is True); SNAP["at"] = 0
@@ -274,10 +275,11 @@ def background():
 
 
 def main():
-    global JOB, HISTORY
+    global JOB, HISTORY, UPDATES
     os.makedirs(STATE + "/tools", mode=0o700, exist_ok=True); os.makedirs(telemetry.DATA, mode=0o700, exist_ok=True)
     os.makedirs(os.path.dirname(BUSY), exist_ok=True)
     JOB, HISTORY = Job(), History()
+    UPDATES = updates.Updates(JOB, CONFIG_LOCK)
     try: os.unlink(AGENT_SOCKET)
     except FileNotFoundError: pass
     web = pwd.getpwnam(WEB_USER)
@@ -287,6 +289,7 @@ def main():
     signal.signal(signal.SIGTERM, stop); signal.signal(signal.SIGINT, stop)
     telemetry.CPU.update()
     threading.Thread(target=background, daemon=True).start()
+    threading.Thread(target=UPDATES.loop, daemon=True).start()
     server.serve_forever()
 
 

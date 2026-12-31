@@ -60,6 +60,40 @@ start_container() {
     --log-opt max-size=5m --log-opt max-file=2 "$@" >/dev/null
 }
 
+# same_version: an automatic update stops here if there is no new version.
+same_version() { step "This is the latest version"; echo "@@same"; exit 0; }
+
+# attempt COMMAND: run it in a subshell and put its result in CODE, so that this script can return to the old version.
+attempt() { set +e; (set -e; "$@"); CODE=$?; set -e; }
+
+# update_container NAME FOLDER: uses the functions "pull" and "run" of the tool.
+update_container() {
+  local name=$1 dir=$2 old new previous=pi-dashboard-previous/$1:latest
+  old=$(docker inspect -f '{{.Image}}' "$name")
+  pull
+  new=$(docker image inspect -f '{{.Id}}' "$IMAGE")
+  if [ -n "${AUTO:-}" ] && [ "$old" = "$new" ]; then same_version; fi
+  [ "$(df --output=avail -k "$dir" | tail -1)" -gt "$(($(du -sk "$dir" | cut -f1) + 200000))" ] || fail "There is not sufficient free storage for a copy of the data. Nothing was changed."
+  step "Save a copy of the data"
+  docker tag "$old" "$previous"
+  docker stop -t 30 "$name" >/dev/null
+  rm -rf "$dir.previous"; cp -a "$dir" "$dir.previous"
+  step "Start the new version"
+  attempt run
+  if [ $CODE != 0 ]; then
+    step "Return to the old version"
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    rm -rf "$dir"; mv "$dir.previous" "$dir"
+    IMAGE=$previous
+    attempt run
+    [ $CODE = 0 ] || fail "The new version does not start, and the old version also has a problem."
+    fail "The new version does not start. The old version runs again with your data."
+  fi
+  rm -rf "$dir.previous"
+  docker image rm "$previous" >/dev/null 2>&1 || true
+  [ "$old" = "$new" ] || docker image rm "$old" >/dev/null 2>&1 || true
+}
+
 # keep_old FOLDER: move the data of an earlier installation, so that the new one starts empty.
 keep_old() { [ ! -e "$1" ] || mv "$1" "$1.old.$(date +%s)"; }
 

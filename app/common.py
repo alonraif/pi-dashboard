@@ -1,12 +1,12 @@
 """Values that the agent, the web server and the command line share. Standard library only."""
 import json, os, re, socket
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 CONFIG = "/etc/pi-dashboard/config.json"
 AGENT_SOCKET = "/run/pi-dashboard/agent.sock"
 WEB_STATE = "/var/lib/pi-dashboard-web"
 WEB_USER = "pi-dashboard"
-DEFAULTS = {"port": 80, "allowed": "auto"}
+DEFAULTS = {"port": 80, "allowed": "auto", "auto_dashboard": False, "auto_tools": False}
 MAX_REQUEST = 64 * 1024
 
 

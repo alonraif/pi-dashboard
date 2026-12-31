@@ -39,6 +39,16 @@ If a tool is already on the computer, the dashboard shows its data and does not 
 
 Before a large download, the dashboard measures the write speed of the storage. If it is below 5 MB each second, the page tells you first, because a slow memory card can stop the other tools during the download.
 
+## Updates
+
+The dashboard reads the number of its latest release from GitHub 1 time a day. The check sends no data about your computer. The section **Updates** on the page has these controls:
+
+- **Check now** looks for a new version immediately.
+- **Update the dashboard** installs it. Your settings, passwords and tools stay. You sign in again after the update. If the new version does not start, the old version comes back.
+- **Update the dashboard automatically** and **Update the tools automatically** are off at first. These updates start between 3 and 5 at night, one at a time. The page shows the last results.
+
+Before an update of Uptime Kuma, Speedtest Tracker or NetAlertX, the dashboard makes a copy of the data. If the new version of a tool does not start, the old version runs again. After a failed automatic update, the dashboard does not try that tool again for 7 days.
+
 ## Commands
 
 ```
@@ -82,5 +92,9 @@ The dashboard uses only the Python standard library and has no build step. `test
 
 ```bash
 tests/run.sh adguard kuma speedtest netalertx
+tests/update_test.sh                       # Updates, and the return to the old version
+python3 -B tests/night_test.py             # The plan of the automatic updates
 BASE=ubuntu:24.04 tests/run.sh adguard     # A different system
 ```
+
+Each release has a tag such as `v1.1.0`, and `VERSION` in `app/common.py` has the same number. Installed dashboards find only releases, not single commits.

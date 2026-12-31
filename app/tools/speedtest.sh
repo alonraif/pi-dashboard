@@ -48,5 +48,5 @@ case $1 in
   configure)
     settings; step "Start Speedtest Tracker again"; run
     if [ -n "${V_PASSWORD:-}" ]; then step "Set the new password"; php_task -e V_PASSWORD || fail "The password was not changed."; fi ;;
-  update) need_docker; pull; step "Start the new version"; run ;;
+  update) need_docker; update_container $NAME $DATA/speedtest ;;
 esac

@@ -31,15 +31,48 @@ configure() {
   local since; since=$(date '+%Y-%m-%d %H:%M:%S')
   systemctl enable twingate-connector
   systemctl restart twingate-connector
+  wait_online "$since" || fail "The Connector runs, but it is not online. Examine the network name, and generate new tokens in the Admin Console."
+}
+
+wait_online() {  # wait_online SINCE
   for _ in $(seq 30); do
-    if journalctl -u twingate-connector --since "$since" -o cat 2>/dev/null | grep -q '^State: Online'; then return 0; fi
+    if journalctl -u twingate-connector --since "$1" -o cat 2>/dev/null | grep -q '^State: Online'; then return 0; fi
     sleep 2
   done
-  fail "The Connector runs, but it is not online. Examine the network name, and generate new tokens in the Admin Console."
+  return 1
+}
+
+restart() {
+  step "Restart the Connector and wait for the connection"
+  local since; since=$(date '+%Y-%m-%d %H:%M:%S')
+  systemctl try-restart twingate-connector
+  if [ $ONLINE = no ]; then return 0; fi      # It was not online before, so do not wait for it.
+  wait_online "$since"
+}
+
+update() {
+  local old new
+  old=$(dpkg-query -W -f '${Version}' twingate-connector); ONLINE=no
+  if [[ $(journalctl -u twingate-connector -g '^State:' -n 1 -o cat 2>/dev/null || true) == 'State: Online'* ]]; then ONLINE=yes; fi
+  if [ -n "${AUTO:-}" ]; then
+    step "Look for a new version"
+    "${APT[@]}" update
+    new=$(apt-cache policy twingate-connector | sed -n 's/^ *Candidate: //p')
+    if [ "$old" = "$new" ]; then same_version; fi
+  fi
+  packages
+  attempt restart
+  if [ $CODE != 0 ]; then
+    step "Return to the old version"
+    "${APT[@]}" install --allow-downgrades "twingate-connector=$old" || fail "The new version is not online, and the old version is not available."
+    attempt restart
+    [ $CODE = 0 ] || fail "The Connector is not online with the new version or with the old version."
+    fail "The new version is not online. The old version runs again."
+  fi
 }
 
 case $1 in
   install) packages; configure ;;
   configure) configure ;;
-  update) packages; step "Restart the Connector"; systemctl try-restart twingate-connector ;;
+  update) update ;;
 esac

@@ -29,5 +29,5 @@ settings() {
 case $1 in
   install) need_docker; pull; docker rm -f $NAME >/dev/null 2>&1 || true; keep_old $DATA/netalertx; settings; run ;;
   configure) docker stop $NAME >/dev/null; settings; run ;;
-  update) need_docker; pull; run ;;
+  update) need_docker; update_container $NAME $DATA/netalertx ;;
 esac

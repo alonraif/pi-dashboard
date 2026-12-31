@@ -38,6 +38,17 @@ check_dns() {
   fail "AdGuard Home runs, but it gives no DNS answer."
 }
 
+# replace FILE: the DNS server stops only for the time of this copy.
+replace() {
+  install -m 0755 -o adguardhome -g adguardhome "$1" $DIR/AdGuardHome.new
+  systemctl stop adguardhome
+  mv -f $DIR/AdGuardHome.new $DIR/AdGuardHome
+  systemctl reset-failed adguardhome 2>/dev/null || true
+  systemctl start adguardhome
+  step "Test the DNS answers"
+  check_dns
+}
+
 case $1 in
   install)
     download
@@ -82,11 +93,22 @@ case $1 in
     step "Test the DNS answers"
     check_dns ;;
   update)
+    if [ -n "${AUTO:-}" ]; then
+      step "Look for a new version"
+      new=$(curl -fsSI --retry 3 --connect-timeout 20 https://github.com/AdguardTeam/AdGuardHome/releases/latest | tr -d '\r' | sed -n 's#^[Ll]ocation:.*/tag/##p')
+      [ -n "$new" ] || fail "The search for a new version did not work."
+      if [[ " $($DIR/AdGuardHome --version) " == *" $new "* ]]; then same_version; fi
+    fi
     download
     step "Replace the program"
-    systemctl stop adguardhome
-    install -m 0755 -o adguardhome -g adguardhome "$TMP/AdGuardHome/AdGuardHome" $DIR/AdGuardHome
-    systemctl start adguardhome
-    step "Test the DNS answers"
-    check_dns ;;
+    cp -a $DIR/AdGuardHome $DIR/AdGuardHome.previous; cp -a $DIR/AdGuardHome.yaml $DIR/AdGuardHome.yaml.previous
+    attempt replace "$TMP/AdGuardHome/AdGuardHome"
+    if [ $CODE != 0 ]; then
+      step "Return to the old version"
+      cp -a $DIR/AdGuardHome.yaml.previous $DIR/AdGuardHome.yaml
+      attempt replace $DIR/AdGuardHome.previous
+      [ $CODE = 0 ] || fail "The new version gives no DNS answer, and the old version also has a problem."
+      fail "The new version gives no DNS answer. The old version runs again."
+    fi
+    rm -f $DIR/AdGuardHome.previous $DIR/AdGuardHome.yaml.previous ;;
 esac
