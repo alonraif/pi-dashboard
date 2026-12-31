@@ -44,7 +44,8 @@ for q in ({"tool": "../../x", "action": "install"}, {"tool": "kuma", "action": "
           {"tool": "netalertx", "action": "install", "values": {"password": TOOL_PW, "subnets": "10.0.0.0/24';id'", "scan": "on"}},
           {"tool": "twingate", "action": "install", "values": {"network": "a\nb", "access": "x" * 20, "refresh": "y" * 20}}):
     expect("refused: %s" % json.dumps(q)[:70], call("POST", "/api/start", q)[0], 400)
-expect("a network without this device", call("POST", "/api/network", {"allowed": ["203.0.113.0/24"]})[0], 400)
+if not U.hostname.startswith("127.") or U.port not in (None, 80):      # The computer itself always has access.
+    expect("a network without this device", call("POST", "/api/network", {"allowed": ["203.0.113.0/24"]})[0], 400)
 expect("status", call("GET", "/api/status")[0], 200)
 
 VALUES = {"adguard": {"password": TOOL_PW}, "kuma": {"password": TOOL_PW}, "speedtest": {"password": TOOL_PW, "schedule": "17 */6 * * *"},
